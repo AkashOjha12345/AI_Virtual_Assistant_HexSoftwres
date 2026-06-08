@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Assistant</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<div class="chat-container">
+    <h2>Virtual Assistant</h2>
+
+    <div class="assistant-media">
+        <img id="ai-image" src="{{ url_for('static', filename='images/artificial-intelligence.png') }}" alt="AI illustration">
+        <audio id="ai-audio" controls>
+            <source src="{{ url_for('static', filename='audio/alexzavesa-calm-inspiring-technology-logo-short-version-518993.mp3') }}" type="audio/mpeg">
+            Your browser does not support the audio element.
+        </audio>
+    </div>
+
+    <div id="chat-box"></div>
+
+    <div class="assistant-actions">
+        <input type="text" id="message" placeholder="Type message...">
+        <button onclick="sendMessage()">Send</button>
+        <button onclick="startVoiceInput()">Voice Input</button>
+        <button onclick="speakLatestResponse()">Speak Response</button>
+    </div>
+</div>
+
+<script>
+let lastResponse = "";
+
+function addMessage(sender, text) {
+    const chatBox = document.getElementById('chat-box');
+    chatBox.innerHTML += `
+        <p><b>${sender}:</b> ${text}</p>`;
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+async function sendMessage() {
+    let message = document.getElementById('message').value;
+    if (!message.trim()) {
+        return;
+    }
+
+    addMessage('You', message);
+
+    let response = await fetch('/chat', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({message: message})
+    });
+
+    let data = await response.json();
+    let botResponse = data.response || 'No response available.';
+    lastResponse = botResponse;
+    addMessage('Bot', botResponse);
+    speakText(botResponse);
+
+    document.getElementById('message').value = '';
+}
+
+function speakText(text) {
+    if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        speechSynthesis.speak(utterance);
+    } else {
+        console.warn('Speech synthesis is not supported.');
+    }
+}
+
+function speakLatestResponse() {
+    if (lastResponse) {
+        speakText(lastResponse);
+    }
+}
+
+async function startVoiceInput() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        try {
+            const response = await fetch('/listen');
+            const data = await response.json();
+            if (data.text) {
+                document.getElementById('message').value = data.text;
+                await sendMessage();
+            }
+        } catch (error) {
+            console.error('Server voice fallback failed:', error);
+            alert('Voice recognition is not supported by this browser, and server fallback failed.');
+        }
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = async (event) => {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById('message').value = transcript;
+        await sendMessage();
+    };
+
+    recognition.onerror = (event) => {
+        console.error('Speech recognition error:', event.error);
+        alert('Voice recognition error: ' + event.error);
+    };
+
+    recognition.start();
+}
+</script>
+
+</body>
+</html>
